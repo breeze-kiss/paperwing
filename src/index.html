@@ -335,17 +335,25 @@ input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:4
   .aimtop{padding-top:56px}
   .aimctl{padding-bottom:16px;max-width:none}
   .hudn{font-size:44px}
-  .card{padding:20px 18px 16px}
-  .card .big .num{font-size:62px}
+  /* 竖屏结算：卡片当底部抽屉，取景留在上半屏，落点旗才不会被压住 */
+  #screen-result{align-items:flex-end;padding:0 8px 8px}
+  .card{width:100%;padding:16px 16px 14px}
+  .card .big .num{font-size:56px}
+  .card .statrow{margin:12px 0 12px}
+  .card .diag{margin-bottom:12px}
   .toast{bottom:auto}
-  #toasts{bottom:196px}
+  /* 提示条要落在"去试飞"按钮之上，不能压在按钮上 */
+  #toasts{bottom:268px}
+  .plist::-webkit-scrollbar,.tabs::-webkit-scrollbar{height:3px}
+  .plist::-webkit-scrollbar-thumb,.tabs::-webkit-scrollbar-thumb{background:rgba(24,36,48,.22);border-radius:2px}
+  .plist::-webkit-scrollbar-track,.tabs::-webkit-scrollbar-track{background:transparent}
 }
 @media (max-height:680px) and (max-width:860px){
   /* 横过来的小手机：底部区域再收紧一些 */
   .pcard{flex:0 0 118px}
   .pcard svg{height:26px}
   #partsPanel{padding:8px}
-  #toasts{bottom:160px}
+  #toasts{bottom:220px}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition-duration:.01ms !important;animation-duration:.01ms !important}

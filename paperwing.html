@@ -1,4 +1,4 @@
-<!-- PAPERWING · paper plane flight lab · build 2026-12-26 00:50 · single file, no deps -->
+<!-- PAPERWING · paper plane flight lab · build 2026-12-26 01:34 · single file, no deps -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -336,17 +336,25 @@ input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:4
   .aimtop{padding-top:56px}
   .aimctl{padding-bottom:16px;max-width:none}
   .hudn{font-size:44px}
-  .card{padding:20px 18px 16px}
-  .card .big .num{font-size:62px}
+  /* 竖屏结算：卡片当底部抽屉，取景留在上半屏，落点旗才不会被压住 */
+  #screen-result{align-items:flex-end;padding:0 8px 8px}
+  .card{width:100%;padding:16px 16px 14px}
+  .card .big .num{font-size:56px}
+  .card .statrow{margin:12px 0 12px}
+  .card .diag{margin-bottom:12px}
   .toast{bottom:auto}
-  #toasts{bottom:196px}
+  /* 提示条要落在"去试飞"按钮之上，不能压在按钮上 */
+  #toasts{bottom:268px}
+  .plist::-webkit-scrollbar,.tabs::-webkit-scrollbar{height:3px}
+  .plist::-webkit-scrollbar-thumb,.tabs::-webkit-scrollbar-thumb{background:rgba(24,36,48,.22);border-radius:2px}
+  .plist::-webkit-scrollbar-track,.tabs::-webkit-scrollbar-track{background:transparent}
 }
 @media (max-height:680px) and (max-width:860px){
   /* 横过来的小手机：底部区域再收紧一些 */
   .pcard{flex:0 0 118px}
   .pcard svg{height:26px}
   #partsPanel{padding:8px}
-  #toasts{bottom:160px}
+  #toasts{bottom:220px}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition-duration:.01ms !important;animation-duration:.01ms !important}
@@ -2043,9 +2051,17 @@ if (typeof module !== 'undefined' && module.exports) {
   /* ---- 场地相机 ---- */
   V.aimCamera = function () {
     var f = this.field;
-    f.camera.position.set(-1.9, 1.68, 0.66);
-    f.camera.lookAt(8.0, 1.20 - this.shift * 0.8, -0.18);
-    f.camera.fov = 46;
+    if (this.portrait) {
+      // 竖屏画幅很窄（hFOV 只有 21°）：侧机位会把飞机挤出画面。
+      // 改成"举过肩、俯看"的视角——飞机在三等分左下，标尺向消失点收束
+      f.camera.position.set(-1.75, 2.02, 0.30);
+      f.camera.lookAt(10.2, -1.13 - this.shift * 0.8, -0.66);
+      f.camera.fov = 50;
+    } else {
+      f.camera.position.set(-1.9, 1.68, 0.66);
+      f.camera.lookAt(8.0, 1.20 - this.shift * 0.8, -0.18);
+      f.camera.fov = 46;
+    }
     f.camera.updateProjectionMatrix();
   };
 
@@ -2145,14 +2161,40 @@ if (typeof module !== 'undefined' && module.exports) {
   };
 
   /* ---- 结果镜头：落在标尺边上，平视 ---- */
+  // 把世界点 wpos 钉在画面的 NDC (wx, wy) 上：只算方向，距离无关
+  function anchorLook(cam, wx, wy, wpos) {
+    var v = wpos.clone().sub(cam.position);
+    var flat = Math.sqrt(v.x * v.x + v.z * v.z);
+    if (flat < 0.02) return null;
+    var halfV = Math.tan(PW.rad(cam.fov / 2));
+    var halfH = halfV * cam.aspect;
+    var yaw = Math.atan2(v.x, v.z) - Math.atan(wx * halfH);
+    var pitch = Math.atan2(v.y, flat) - Math.atan(wy * halfV);
+    var cp = Math.cos(pitch);
+    return new THREE.Vector3(
+      cam.position.x + Math.sin(yaw) * cp,
+      cam.position.y + Math.sin(pitch),
+      cam.position.z + Math.cos(yaw) * cp
+    );
+  }
+
   V.landingCamera = function (dist, dt) {
     var f = this.field;
-    var p = new THREE.Vector3(dist - 3.6, 1.62, 3.4);
+    var portrait = this.portrait;
+    var p = portrait
+      ? new THREE.Vector3(dist - 3.95, 1.86, 3.55)
+      : new THREE.Vector3(dist - 3.6, 1.62, 3.4);
     f.camera.position.lerp(p, 1 - Math.exp(-2.2 * dt));
-    // 目标点往右让 1.15 m：落地旗落在结果卡左边，而不是被卡片压住
-    f.camera.lookAt(dist + 1.15, 0.66, 0.12);
-    f.camera.fov = PW.damp(f.camera.fov, 42, 2.0, dt);
+    f.camera.fov = PW.damp(f.camera.fov, portrait ? 46 : 42, 2.0, dt);
     f.camera.updateProjectionMatrix();
+    if (portrait) {
+      // 竖屏卡片是底部抽屉，把落点旗钉在上半屏中间
+      var t = anchorLook(f.camera, 0.02, 0.34, new THREE.Vector3(dist, 1.12, 0));
+      if (t) f.camera.lookAt(t);
+    } else {
+      // 目标点往右让 1.15 m：落地旗落在结果卡左边，而不是被卡片压住
+      f.camera.lookAt(dist + 1.15, 0.66, 0.12);
+    }
     this.needsRender = true;
   };
 

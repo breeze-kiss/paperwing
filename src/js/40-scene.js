@@ -535,9 +535,17 @@
   /* ---- 场地相机 ---- */
   V.aimCamera = function () {
     var f = this.field;
-    f.camera.position.set(-1.9, 1.68, 0.66);
-    f.camera.lookAt(8.0, 1.20 - this.shift * 0.8, -0.18);
-    f.camera.fov = 46;
+    if (this.portrait) {
+      // 竖屏画幅很窄（hFOV 只有 21°）：侧机位会把飞机挤出画面。
+      // 改成"举过肩、俯看"的视角——飞机在三等分左下，标尺向消失点收束
+      f.camera.position.set(-1.75, 2.02, 0.30);
+      f.camera.lookAt(10.2, -1.13 - this.shift * 0.8, -0.66);
+      f.camera.fov = 50;
+    } else {
+      f.camera.position.set(-1.9, 1.68, 0.66);
+      f.camera.lookAt(8.0, 1.20 - this.shift * 0.8, -0.18);
+      f.camera.fov = 46;
+    }
     f.camera.updateProjectionMatrix();
   };
 
@@ -637,14 +645,40 @@
   };
 
   /* ---- 结果镜头：落在标尺边上，平视 ---- */
+  // 把世界点 wpos 钉在画面的 NDC (wx, wy) 上：只算方向，距离无关
+  function anchorLook(cam, wx, wy, wpos) {
+    var v = wpos.clone().sub(cam.position);
+    var flat = Math.sqrt(v.x * v.x + v.z * v.z);
+    if (flat < 0.02) return null;
+    var halfV = Math.tan(PW.rad(cam.fov / 2));
+    var halfH = halfV * cam.aspect;
+    var yaw = Math.atan2(v.x, v.z) - Math.atan(wx * halfH);
+    var pitch = Math.atan2(v.y, flat) - Math.atan(wy * halfV);
+    var cp = Math.cos(pitch);
+    return new THREE.Vector3(
+      cam.position.x + Math.sin(yaw) * cp,
+      cam.position.y + Math.sin(pitch),
+      cam.position.z + Math.cos(yaw) * cp
+    );
+  }
+
   V.landingCamera = function (dist, dt) {
     var f = this.field;
-    var p = new THREE.Vector3(dist - 3.6, 1.62, 3.4);
+    var portrait = this.portrait;
+    var p = portrait
+      ? new THREE.Vector3(dist - 3.95, 1.86, 3.55)
+      : new THREE.Vector3(dist - 3.6, 1.62, 3.4);
     f.camera.position.lerp(p, 1 - Math.exp(-2.2 * dt));
-    // 目标点往右让 1.15 m：落地旗落在结果卡左边，而不是被卡片压住
-    f.camera.lookAt(dist + 1.15, 0.66, 0.12);
-    f.camera.fov = PW.damp(f.camera.fov, 42, 2.0, dt);
+    f.camera.fov = PW.damp(f.camera.fov, portrait ? 46 : 42, 2.0, dt);
     f.camera.updateProjectionMatrix();
+    if (portrait) {
+      // 竖屏卡片是底部抽屉，把落点旗钉在上半屏中间
+      var t = anchorLook(f.camera, 0.02, 0.34, new THREE.Vector3(dist, 1.12, 0));
+      if (t) f.camera.lookAt(t);
+    } else {
+      // 目标点往右让 1.15 m：落地旗落在结果卡左边，而不是被卡片压住
+      f.camera.lookAt(dist + 1.15, 0.66, 0.12);
+    }
     this.needsRender = true;
   };
 
