@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>纸翼 PAPERWING · 折纸飞行实验室</title>
+<meta name="theme-color" content="#dfe6e8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23182430'/%3E%3Cpath d='M4 16.5 28 7l-8 18-3.6-7.4z' fill='%23f6f3e9'/%3E%3C/svg%3E">
+<style>
+/* ============================================================
+   纸翼 PAPERWING — 视觉系统
+   基底：冷白纸 + 墨蓝字 + 朱红只给"距离与出手"
+   排印：中文紧排 + 等宽数字（读数）
+   ============================================================ */
+:root{
+  --ink:#182430;
+  --ink2:#54636e;
+  --ink3:#8b969d;
+  --paper:#f6f3e9;
+  --paper2:#fffdf6;
+  --line:rgba(24,36,48,.20);
+  --line-soft:rgba(24,36,48,.10);
+  --accent:#cf3f2b;
+  --accent2:#a92f1e;
+  --moss:#3f6144;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+  --ui:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#dfe6e8;color:var(--ink);
+  font-family:var(--ui);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+#app{position:fixed;inset:0;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#vignette{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 42%,transparent 52%,rgba(12,20,26,.28) 100%)}
+#grain{position:absolute;inset:0;pointer-events:none;opacity:.055;mix-blend-mode:multiply;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* ---------- 顶栏 ---------- */
+#topbar{position:absolute;top:0;left:0;right:0;height:60px;display:flex;align-items:center;
+  justify-content:space-between;padding:0 18px;z-index:30;pointer-events:none}
+#topbar>*{pointer-events:auto}
+.brand{display:flex;align-items:baseline;gap:9px}
+.logo{font-size:19px;font-weight:700;letter-spacing:.14em}
+.en{font-family:var(--mono);font-size:10.5px;letter-spacing:.26em;color:var(--ink2)}
+.topstats{display:flex;align-items:center;gap:14px}
+.topstat{display:flex;align-items:baseline;gap:7px;padding:6px 11px;background:var(--paper);
+  border:1px solid var(--line);border-radius:2px}
+.topstat .k{font-size:11px;color:var(--ink2);letter-spacing:.08em}
+.topstat .v{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+.iconbtn{width:38px;height:38px;display:grid;place-items:center;background:var(--paper);
+  border:1px solid var(--line);border-radius:2px;color:var(--ink);cursor:pointer}
+.iconbtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6}
+.iconbtn[aria-pressed="false"]{color:var(--ink3)}
+.iconbtn:hover{background:var(--paper2)}
+
+/* ---------- 屏幕容器 ---------- */
+.screen{position:absolute;inset:0;z-index:20;pointer-events:none;opacity:0;visibility:hidden;
+  transition:opacity .34s ease,visibility .34s}
+.screen.on{opacity:1;visibility:visible}
+.screen>*{pointer-events:auto}
+
+/* ---------- 标题页：一张图纸 ------------------------------------
+   左半边是图纸，右边是工作台上的实物。 */
+#screen-title{display:block}
+.sheet{position:absolute;left:0;top:0;bottom:0;width:min(620px,45%);
+  background:var(--paper);
+  background-image:
+    linear-gradient(rgba(24,36,48,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(24,36,48,.045) 1px,transparent 1px);
+  background-size:24px 24px;background-position:-1px -1px;
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;padding:62px clamp(24px,3.4vw,52px) 0;
+  box-shadow:14px 0 40px -28px rgba(10,20,26,.55)}
+.sheet-head{display:flex;justify-content:space-between;align-items:baseline;
+  font-family:var(--mono);font-size:10px;letter-spacing:.2em;color:var(--ink3);
+  border-bottom:1px solid var(--line-soft);padding-bottom:10px}
+.sheet-body{margin-top:auto;padding-bottom:clamp(64px,9vh,92px)}
+
+/* 图纸抬头的技术参数：把这栏上部填满，也交代了游戏的规则 */
+.spec-note{margin:22px 0 0;padding:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.02em}
+.spec-note div{display:flex;gap:14px;padding:5px 0;border-bottom:1px dotted rgba(24,36,48,.14)}
+.spec-note dt{flex:0 0 34px;color:var(--ink3);letter-spacing:.14em}
+.spec-note dd{margin:0;color:var(--ink2)}
+#screen-title h1{margin:0;font-size:clamp(62px,7vw,108px);line-height:.92;letter-spacing:.03em;
+  font-weight:800;color:var(--ink)}
+#screen-title h1 .thin{font-weight:300;color:var(--ink3);margin-left:.04em}
+.lede{margin:16px 0 26px;max-width:21em;font-size:15px;line-height:1.85;color:var(--ink2)}
+.titleacts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* 三步说明：左栏的填空，也是玩家的第一份操作说明 */
+.steps{list-style:none;margin:0 0 26px;padding:0;border-top:1px solid var(--line-soft)}
+.steps li{display:flex;gap:12px;align-items:baseline;padding:8px 0;
+  border-bottom:1px solid var(--line-soft)}
+.steps b{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--ink3);letter-spacing:.1em}
+.steps span{font-size:12.5px;color:var(--ink2)}
+
+/* 标尺：图纸底边的量程条 */
+.ruler{position:absolute;left:0;right:0;bottom:0;height:42px;pointer-events:none;
+  border-top:1px solid rgba(24,36,48,.32);
+  background-image:
+    repeating-linear-gradient(90deg,rgba(24,36,48,.5) 0 1px,transparent 1px 5%),
+    repeating-linear-gradient(90deg,rgba(24,36,48,.24) 0 1px,transparent 1px 1%);
+  background-size:100% 10px,100% 5px;background-repeat:no-repeat;background-position:top left}
+.ruler span{position:absolute;bottom:9px;font-family:var(--mono);font-size:9.5px;color:rgba(24,36,48,.55);
+  transform:translateX(-50%)}
+
+/* ---------- 按钮 ---------- */
+button{font-family:inherit;font-size:14px;cursor:pointer;border-radius:2px;
+  transition:transform .12s ease,background .16s ease,color .16s ease,border-color .16s}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--ink);color:var(--paper);border:1px solid var(--ink);
+  padding:13px 26px;font-weight:600;letter-spacing:.06em;
+  box-shadow:0 2px 0 rgba(12,20,26,.25),0 14px 26px -14px rgba(12,20,26,.7)}
+.primary:hover{background:#0e1720;transform:translateY(-1px)}
+.primary:active{transform:translateY(0)}
+.primary.big{padding:16px 20px;font-size:15px}
+.primary.accent{background:var(--accent);border-color:var(--accent2);
+  box-shadow:0 2px 0 rgba(120,30,20,.35),0 14px 26px -14px rgba(140,40,25,.8)}
+.primary.accent:hover{background:var(--accent2)}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);padding:12px 20px}
+.ghost:hover{background:rgba(255,255,255,.5);border-color:var(--ink2)}
+.ghost.small{padding:9px 14px;font-size:13px}
+
+/* ---------- 面板 ---------- */
+.panel{position:absolute;background:var(--paper);border:1px solid var(--line);
+  border-radius:3px;padding:14px;
+  box-shadow:0 2px 0 rgba(24,36,48,.05),0 22px 44px -26px rgba(10,20,26,.7)}
+.panelHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.panelHead h2{margin:0;font-size:12px;letter-spacing:.2em;color:var(--ink2);font-weight:600}
+.closebtn{background:none;border:none;color:var(--ink2);font-size:12px;padding:4px}
+
+/* ---------- 工坊 ---------- */
+#partsPanel{left:16px;top:72px;bottom:auto;max-height:calc(100% - 176px);width:302px;display:flex;flex-direction:column}
+#tunePanel{right:16px;top:72px;bottom:auto;max-height:calc(100% - 176px);width:286px;display:flex;flex-direction:column}
+.tabs{display:flex;gap:2px;margin-bottom:12px;border-bottom:1px solid var(--line-soft)}
+.tabs button{flex:1;background:none;border:none;border-bottom:2px solid transparent;
+  padding:8px 2px 9px;font-size:12.5px;color:var(--ink3);letter-spacing:.04em}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+.tabs button:hover{color:var(--ink)}
+.plist{flex:0 1 auto;overflow-y:auto;margin:-4px -6px 0;padding:0 6px;scrollbar-width:thin;max-height:min(46vh,320px)}
+.pcard{display:flex;gap:11px;align-items:center;width:100%;text-align:left;background:transparent;
+  border:1px solid transparent;border-radius:2px;padding:8px 8px;margin-bottom:2px;color:var(--ink)}
+.pcard:hover{background:rgba(255,255,255,.62)}
+.pcard.on{background:var(--paper2);border-color:var(--line);
+  box-shadow:inset 2px 0 0 var(--ink)}
+.pcard svg{width:56px;height:36px;flex:0 0 56px;fill:none;stroke:var(--ink2);stroke-width:1.4;
+  stroke-linejoin:round;stroke-linecap:round}
+.pcard.on svg{stroke:var(--ink)}
+.pcard .nm{font-size:14px;font-weight:600}
+.pcard .tg{font-family:var(--mono);font-size:10.5px;color:var(--ink3);letter-spacing:.02em}
+.blurb{margin:10px 2px 0;font-size:12.5px;line-height:1.7;color:var(--ink2);min-height:44px;
+  border-top:1px solid var(--line-soft);padding-top:10px}
+
+.specs{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);
+  border:1px solid var(--line-soft);margin-bottom:14px}
+.specs div{background:var(--paper);padding:7px 9px}
+.specs .k{display:block;font-size:10.5px;color:var(--ink3);letter-spacing:.06em}
+.specs .v{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums}
+.specs .v i{font-style:normal;font-size:10px;color:var(--ink3);margin-left:2px}
+
+.slider{margin-bottom:13px}
+.slider .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+.slider label{font-size:12.5px;color:var(--ink2)}
+.slider .val{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;margin:0;--p:0}
+input[type=range]::-webkit-slider-runnable-track{height:2px;
+  background:linear-gradient(90deg,var(--ink) calc(var(--p) * 100%),var(--ink3) calc(var(--p) * 100%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-5.5px;
+  background:var(--paper);border:1.5px solid var(--ink);border-radius:50%}
+input[type=range]::-moz-range-track{height:2px;background:var(--ink3)}
+input[type=range]::-moz-range-progress{height:2px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;background:var(--paper);border:1.5px solid var(--ink);border-radius:50%}
+input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+
+.bars{border-top:1px solid var(--line-soft);padding-top:11px;display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:38px 1fr 44px;align-items:center;gap:8px}
+.bar .k{font-size:11.5px;color:var(--ink2)}
+.bar .track{height:5px;background:rgba(24,36,48,.10);position:relative;overflow:hidden}
+.bar .fill{position:absolute;inset:0 auto 0 0;background:var(--ink);width:50%;
+  transition:width .28s cubic-bezier(.22,1,.36,1)}
+.bar .w{font-family:var(--mono);font-size:10.5px;color:var(--ink3);text-align:right}
+
+.benchfoot{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:10px;
+  align-items:center;z-index:22}
+.benchfoot .primary{min-width:210px}
+.orbitHint{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);margin:0;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:rgba(246,243,233,.62);
+  text-shadow:0 1px 6px rgba(8,18,24,.5);
+  pointer-events:none;white-space:nowrap}
+.only-mobile{display:none}
+
+/* ---------- 试飞 ---------- */
+#screen-aim{display:flex;flex-direction:column;justify-content:space-between}
+.aimtop{display:flex;justify-content:center;padding-top:70px}
+.hint{background:rgba(246,243,233,.92);border:1px solid var(--line);border-radius:2px;
+  padding:8px 16px;font-size:12.5px;letter-spacing:.05em;color:var(--ink2)}
+.hint b{color:var(--accent);font-weight:600}
+.aimctl{display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:0 20px 26px;width:100%;max-width:520px;margin:0 auto}
+.gauge{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:3px;
+  padding:12px 14px 9px;box-shadow:0 22px 44px -26px rgba(10,20,26,.7)}
+.gtrack{position:relative;height:12px;background:rgba(24,36,48,.10);overflow:hidden}
+.gfill{position:absolute;inset:0 auto 0 0;width:0%;background:linear-gradient(90deg,#7a8b7d,var(--ink))}
+.gmark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent);left:0%;
+  box-shadow:0 0 0 2px rgba(207,63,43,.16)}
+.gscale{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;
+  color:var(--ink3);margin-top:6px;letter-spacing:.08em}
+.angle{width:100%;display:flex;flex-direction:column;gap:7px;background:var(--paper);
+  border:1px solid var(--line);border-radius:3px;padding:10px 14px 6px}
+.angle span{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink2)}
+.angle b{font-family:var(--mono);font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
+#btnThrow{width:100%;user-select:none;touch-action:none}
+#btnThrow.charging{background:var(--accent);border-color:var(--accent2)}
+
+/* ---------- 飞行 HUD ---------- */
+#flightHud{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:24;
+  display:none;pointer-events:none}
+#flightHud.on{display:block}
+.hudbar{display:flex;align-items:stretch;background:rgba(247,244,235,.95);border:1px solid var(--line);
+  border-radius:2px;box-shadow:0 18px 34px -20px rgba(8,18,24,.65);overflow:hidden}
+.hudcell{padding:6px 13px 7px;border-right:1px solid var(--line-soft);min-width:74px}
+.hudcell:last-child{border-right:none}
+.hudcell .k{display:block;font-size:9.5px;letter-spacing:.18em;color:var(--ink3);margin-bottom:1px}
+.hudcell .v{display:flex;align-items:baseline;gap:2px;font-family:var(--mono);font-size:16px;
+  font-variant-numeric:tabular-nums;line-height:1.2}
+.hudcell .v i{font-style:normal;font-size:9.5px;color:var(--ink3)}
+.hudcell.big .v{font-size:22px;letter-spacing:-.01em}
+
+/* ---------- 结果 ---------- */
+#screen-result{display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:3px;
+  box-shadow:0 2px 0 rgba(24,36,48,.05),0 40px 70px -30px rgba(8,18,24,.8);
+  width:min(430px,100%);padding:24px 24px 20px;transform:translateY(10px);opacity:0;
+  transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .38s}
+#screen-result.on .card{transform:none;opacity:1}
+.card .eyebrow{font-family:var(--mono);font-size:10.5px;letter-spacing:.2em;color:var(--ink3)}
+.card .big{display:flex;align-items:baseline;gap:8px;margin:2px 0 0}
+.card .big .num{font-family:var(--mono);font-size:76px;line-height:.95;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em}
+.card .big .unit{font-family:var(--mono);font-size:20px;color:var(--ink2)}
+.card .grade{display:flex;align-items:center;gap:10px;margin-top:6px}
+.stars{display:flex;gap:3px}
+.stars svg{width:13px;height:13px;fill:none;stroke:var(--ink3);stroke-width:1.4}
+.stars svg.on{fill:var(--accent);stroke:var(--accent)}
+.grade .txt{font-size:13px;color:var(--ink2)}
+.card .statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line-soft);
+  border:1px solid var(--line-soft);margin:16px 0 14px}
+.statrow div{background:var(--paper);padding:8px 10px}
+.statrow .k{display:block;font-size:10.5px;color:var(--ink3);letter-spacing:.06em}
+.statrow .v{font-family:var(--mono);font-size:15px;font-variant-numeric:tabular-nums}
+.diag{display:flex;gap:9px;font-size:13px;line-height:1.72;padding:11px 12px;background:rgba(24,36,48,.045);
+  border-left:2px solid var(--ink3);margin-bottom:16px;color:var(--ink2)}
+.diag.good{border-left-color:var(--moss)}
+.diag.warn{border-left-color:var(--accent)}
+.diag .ico{flex:0 0 14px;font-family:var(--mono);font-size:12px;color:var(--ink3);padding-top:1px}
+.record{display:inline-flex;align-items:center;gap:6px;background:var(--accent);color:#fff;
+  font-size:11px;letter-spacing:.12em;padding:3px 8px;margin-bottom:8px;border-radius:1px}
+.cardacts{display:flex;gap:8px;flex-wrap:wrap}
+.cardacts .primary{flex:1;min-width:130px;padding:12px 14px}
+.cardacts .ghost{flex:0 0 auto}
+
+/* ---------- 记录 ---------- */
+#screen-records{display:flex;align-items:center;justify-content:center;padding:20px;z-index:40}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:3px;width:min(520px,100%);
+  max-height:78vh;display:flex;flex-direction:column;
+  box-shadow:0 40px 70px -30px rgba(8,18,24,.8)}
+.sheet header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;
+  border-bottom:1px solid var(--line-soft)}
+.sheet header h2{margin:0;font-size:14px;letter-spacing:.16em;font-weight:600}
+.sheet .body{overflow-y:auto;padding:6px 0}
+.frow{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;
+  padding:10px 20px;border-bottom:1px solid var(--line-soft)}
+.frow:last-child{border-bottom:none}
+.frow .d{font-size:13px;color:var(--ink2)}
+.frow .t{font-family:var(--mono);font-size:10.5px;color:var(--ink3)}
+.frow .m{font-family:var(--mono);font-size:16px;font-variant-numeric:tabular-nums}
+.frow.best .m{color:var(--accent)}
+.empty{padding:34px 20px;text-align:center;color:var(--ink3);font-size:13px}
+
+/* ---------- 杂项 ---------- */
+#fade{position:absolute;inset:0;background:#f6f3e9;z-index:50;pointer-events:none;opacity:0;
+  transition:opacity .3s ease}
+#fade.on{opacity:1}
+#toasts{position:absolute;left:50%;bottom:100px;transform:translateX(-50%);z-index:60;
+  display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{background:var(--ink);color:var(--paper);font-size:12.5px;padding:8px 14px;border-radius:2px;
+  letter-spacing:.04em;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:none}
+
+/* ---------- 窄屏 ---------- */
+@media (max-width:860px){
+  #topbar{height:52px;padding:0 12px}
+  .logo{font-size:17px}
+  .en{display:none}
+  .topstat{padding:5px 8px}
+
+  .sheet{left:0;right:0;top:auto;bottom:0;width:auto;border-right:none;
+    border-top:1px solid var(--line);padding:14px 18px 0;
+    box-shadow:0 -14px 40px -28px rgba(10,20,26,.55)}
+  .sheet-head{display:none}
+  .sheet-body{margin:0;padding-bottom:18px}
+  /* 竖屏空间紧：抬头参数和三步说明都收起来，只留标题、一句话、按钮 */
+  .spec-note{display:none}
+  .steps{display:none}
+  #screen-title h1{font-size:clamp(52px,15vw,72px)}
+  .lede{font-size:13px;line-height:1.7;margin:8px 0 16px;max-width:none}
+  .ruler{display:none}
+
+  .only-mobile{display:inline-block}
+  /* 竖屏：零件条和"去试飞"直接排在底部，不再用 vh 钻高度，面板就永远不会空一大块 */
+  #screen-bench{display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:8px}
+  #partsPanel{position:static;order:2;left:auto;right:auto;top:auto;bottom:auto;
+    width:auto;margin:0 8px;padding:10px;border-radius:3px}
+  #partsPanel .tabs{margin-bottom:8px;overflow-x:auto}
+  .plist{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;margin:0 -2px;padding:2px}
+  .pcard{flex:0 0 136px;flex-direction:column;align-items:flex-start;gap:3px;padding:8px;
+    border-color:var(--line-soft);background:rgba(255,255,255,.4)}
+  .pcard.on{box-shadow:inset 0 2px 0 var(--ink)}
+  .pcard svg{width:100%;height:34px}
+  .pcard .nm{font-size:13px}
+  .blurb{display:none}
+
+  #tunePanel{left:8px;right:8px;top:60px;bottom:auto;max-height:calc(100% - 140px);width:auto;
+    z-index:26;transform:translateY(-8px);opacity:0;visibility:hidden;
+    transition:opacity .26s,transform .26s,visibility .26s}
+  #tunePanel.open{opacity:1;visibility:visible;transform:none}
+  #tunePanel .closebtn{display:block}
+  .benchfoot{position:static;order:1;left:auto;bottom:auto;transform:none;
+    width:auto;margin:0 8px 8px;justify-content:center}
+  .benchfoot .primary{min-width:0;flex:1}
+  .benchfoot .ghost{background:var(--paper);border-color:var(--line)}
+  .orbitHint{display:none}
+
+  .aimtop{padding-top:56px}
+  .aimctl{padding-bottom:16px;max-width:none}
+  .hudn{font-size:44px}
+  .card{padding:20px 18px 16px}
+  .card .big .num{font-size:62px}
+  .toast{bottom:auto}
+  #toasts{bottom:196px}
+}
+@media (max-height:680px) and (max-width:860px){
+  /* 横过来的小手机：底部区域再收紧一些 */
+  .pcard{flex:0 0 118px}
+  .pcard svg{height:26px}
+  #partsPanel{padding:8px}
+  #toasts{bottom:160px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="vignette"></div>
+  <div id="grain"></div>
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo">纸翼</span>
+      <span class="en">PAPERWING / LAB 01</span>
+    </div>
+    <div class="topstats">
+      <div class="topstat"><span class="k">最远</span><span class="v" id="bestVal">—</span></div>
+      <button id="btnSound" class="iconbtn" aria-pressed="true" aria-label="声音开关" title="声音开关">
+        <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===== 标题 ===== -->
+  <section id="screen-title" class="screen on">
+    <div class="sheet">
+      <div class="sheet-head"><span>折纸飞行实验室</span><span>LAB 01 / SHEET 01</span></div>
+      <dl class="spec-note">
+        <div><dt>场地</dt><dd>50 m 无风平地 · 标尺每 5 m 一站</dd></div>
+        <div><dt>出手</dt><dd>高度 1.45 m · 仰角可调 0–30°</dd></div>
+        <div><dt>评分</dt><dd>落点到起掷线的水平距离</dd></div>
+      </dl>
+      <div class="sheet-body">
+        <ol class="steps">
+          <li><b>01</b><span>挑零件：机身 · 机翼 · 尾翼 · 配重</span></li>
+          <li><b>02</b><span>调校：机翼前后、上反角、升降舵</span></li>
+          <li><b>03</b><span>出手：按住蓄力，到红线松手</span></li>
+        </ol>
+        <h1>纸翼<span class="thin">·</span></h1>
+        <p class="lede">一张纸，几组零件，一条五十米的标尺。<br>装好它，扔出去，看它落在第几米。</p>
+        <div class="titleacts">
+          <button id="btnStart" class="primary">开始折纸</button>
+          <button id="btnRecords" class="ghost">试飞记录</button>
+        </div>
+      </div>
+      <div class="ruler" aria-hidden="true">
+        <span style="left:1%">0</span><span style="left:21%">10</span>
+        <span style="left:41%">20</span><span style="left:61%">30</span>
+        <span style="left:81%">40</span><span style="left:97%">50 m</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 工坊 ===== -->
+  <section id="screen-bench" class="screen">
+    <aside id="partsPanel" class="panel">
+      <div class="tabs" id="partTabs"></div>
+      <div class="plist" id="partList"></div>
+      <p class="blurb" id="partBlurb"></p>
+    </aside>
+
+    <aside id="tunePanel" class="panel">
+      <div class="panelHead">
+        <h2>调校</h2>
+        <button id="btnTuneClose" class="closebtn" hidden>收起</button>
+      </div>
+      <div class="specs" id="specGrid"></div>
+      <div class="sliders" id="sliderBox"></div>
+      <div class="bars" id="barBox"></div>
+    </aside>
+
+    <p class="orbitHint">拖动旋转 · 滚轮缩放</p>
+    <div class="benchfoot">
+      <button id="btnTuneOpen" class="ghost only-mobile">调校</button>
+      <button id="btnFly" class="primary">去试飞</button>
+    </div>
+  </section>
+
+  <!-- ===== 瞄准/出手 ===== -->
+  <section id="screen-aim" class="screen">
+    <div class="aimtop"><div class="hint" id="aimHint">按住「蓄力」，力量条到<b>红线</b>时松手</div></div>
+    <div class="aimctl">
+      <div class="gauge">
+        <div class="gtrack"><div class="gfill" id="gaugeFill"></div><div class="gmark" id="gaugeMark"></div></div>
+        <div class="gscale"><span>0</span><span>出手力度</span><span>100</span></div>
+      </div>
+      <label class="angle">
+        <span>出手角度 <b id="angleVal">6°</b></span>
+        <input type="range" id="angleRange" min="0" max="24" step="1" value="6">
+      </label>
+      <button id="btnThrow" class="primary accent big">按住蓄力</button>
+      <button id="btnBackBench" class="ghost small">回工坊改设计</button>
+    </div>
+  </section>
+
+  <!-- ===== 飞行读数 ===== -->
+  <div id="flightHud">
+    <div class="hudbar">
+      <div class="hudcell big"><span class="k">距离</span><span class="v"><span id="hudDist">0.0</span><i>m</i></span></div>
+      <div class="hudcell"><span class="k">高度</span><span class="v"><span id="hudAlt">1.4</span><i>m</i></span></div>
+      <div class="hudcell"><span class="k">滞空</span><span class="v"><span id="hudTime">0.0</span><i>s</i></span></div>
+      <div class="hudcell"><span class="k">速度</span><span class="v"><span id="hudSpd">0</span><i>km/h</i></span></div>
+    </div>
+  </div>
+
+  <!-- ===== 结果 ===== -->
+  <section id="screen-result" class="screen">
+    <div class="card" id="resultCard"></div>
+  </section>
+
+  <!-- ===== 记录 ===== -->
+  <section id="screen-records" class="screen">
+    <div class="sheet">
+      <header>
+        <h2>试飞记录</h2>
+        <button id="btnRecordsClose" class="ghost small">关闭</button>
+      </header>
+      <div class="body" id="recordsBody"></div>
+    </div>
+  </section>
+
+  <div id="fade"></div>
+  <div id="toasts"></div>
+</div>
+
+<script src="js/00-core.js"></script>
+<script src="js/10-parts.js"></script>
+<script src="js/20-flight.js"></script>
+<script src="js/30-mesh.js"></script>
+<script src="js/40-scene.js"></script>
+<script src="js/50-ui.js"></script>
+<script src="js/60-main.js"></script>
+</body>
+</html>
