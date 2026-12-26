@@ -9,15 +9,16 @@ PAPERWING build
 """
 import re
 import sys
+import hashlib
 import pathlib
-from datetime import datetime
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 JS = SRC / "js"
 
 def read(p):
-    return p.read_text(encoding="utf-8")
+    # 统一成 LF：Windows 上检出的 CRLF 源码与包里导出的 LF 源码会得到同一份产物
+    return p.read_text(encoding="utf-8").replace("\r\n", "\n")
 
 def main():
     html = read(SRC / "index.html")
@@ -32,6 +33,7 @@ def main():
     bundle.append("/* ===== three.js r149 (MIT) ===== */\n" + three + "\n")
     for f in files:
         bundle.append("\n/* ===== %s ===== */\n" % f.name + read(f) + "\n")
+    bundle_text = "".join(bundle)
 
     # 把逐个 <script src="js/x.js"></script> 换成一段内联
     pattern = re.compile(r'\s*<script src="js/[A-Za-z0-9_\-]+\.js"></script>')
@@ -40,19 +42,20 @@ def main():
         return 1
     html = pattern.sub("", html)
 
-    inline = "<script>\n" + "".join(bundle) + "\n</script>\n"
+    inline = "<script>\n" + bundle_text + "\n</script>\n"
     html = html.replace("</body>", inline + "</body>")
 
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-    banner = "<!-- PAPERWING · paper plane flight lab · build %s · single file, no deps -->\n" % stamp
+    # 构建标识用源码指纹而不是时间：同样的源码永远产出同样的字节
+    digest = hashlib.sha256(bundle_text.encode("utf-8")).hexdigest()[:8]
+    banner = "<!-- PAPERWING · paper plane flight lab · build %s · single file, no deps -->\n" % digest
     html = banner + html
 
     for name in ("index.html", "paperwing.html"):
         out = ROOT / name
-        out.write_text(html, encoding="utf-8")
+        out.write_text(html, encoding="utf-8", newline="\n")
         print("build %-16s %8.1f KB" % (name, out.stat().st_size / 1024))
 
-    print("sources: " + ", ".join(f.name for f in files))
+    print("build id %s  sources: %s" % (digest, ", ".join(f.name for f in files)))
     return 0
 
 if __name__ == "__main__":
